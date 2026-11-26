@@ -100,3 +100,36 @@ func TestPluginUnlistedModelTakesItsAPIsRoute(t *testing.T) {
 		}
 	}
 }
+
+// A model a plugin doesn't list yet is served on the APIs its provider and
+// its listed models are, not every API: agy-cli's newer Gemini models were
+// relayed on chat completions to a plugin that reads only Messages.
+func TestUnlistedPluginModelAPIs(t *testing.T) {
+	agy := plugin.Provider{ID: "agy-cli", NPM: "@ai-sdk/anthropic", Models: []plugin.Model{
+		{ID: "gemini-4-hydrogen", NPM: "@ai-sdk/anthropic"},
+	}}
+	wb := plugin.Provider{ID: "workbuddy", NPM: "@ai-sdk/openai-compatible", Models: []plugin.Model{
+		{ID: "glm-5.3", NPM: "@ai-sdk/openai-compatible"},
+		{ID: "claude-opus-5.5", NPM: "@ai-sdk/anthropic"},
+	}}
+	for _, c := range []struct {
+		name string
+		pp   plugin.Provider
+		want []Protocol
+	}{
+		{"agy-cli", agy, []Protocol{Anthropic}},
+		{"workbuddy", wb, []Protocol{Chat, Anthropic}},
+		{"says nothing", plugin.Provider{ID: "bare"}, nil},
+	} {
+		got := unlistedPluginAPIs(c.pp, "gemini-4-neon")
+		if len(got) != len(c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+			continue
+		}
+		for i := range got {
+			if got[i] != c.want[i] {
+				t.Errorf("%s: %v, want %v", c.name, got, c.want)
+			}
+		}
+	}
+}

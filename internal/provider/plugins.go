@@ -690,7 +690,31 @@ func (p Provider) pluginAPIs(model string) []Protocol {
 	if m, ok := pluginModel(*pp, model); ok {
 		return pluginProtocols(pp.ID, m)
 	}
-	return nil
+	return unlistedPluginAPIs(*pp, model)
+}
+
+// unlistedPluginAPIs are the APIs a model the plugin doesn't list (yet) is
+// taken to be served on: the provider's own package's, then each one a
+// model it does list is on. Taken to be on every API, a model the vendor
+// added after the plugin's list was last read was relayed on chat
+// completions as it came, to a plugin that reads only Anthropic's Messages:
+// agy-cli's gemini-4-neon and -carbon, offered after its list was saved,
+// were refused "a content block of type \"image_url\"" and "a tool without
+// a valid name" while the listed gemini-4-hydrogen answered the same
+// request. nil (every API) for a plugin that says nothing of either.
+func unlistedPluginAPIs(pp plugin.Provider, model string) []Protocol {
+	if pp.NPM == "" && len(pp.Models) == 0 {
+		return nil
+	}
+	out := pluginProtocols(pp.ID, plugin.Model{ID: model, NPM: pp.NPM})
+	for _, m := range pp.Models {
+		for _, proto := range pluginProtocols(pp.ID, m) {
+			if !slices.Contains(out, proto) {
+				out = append(out, proto)
+			}
+		}
+	}
+	return out
 }
 
 func protocolNames(ps []Protocol) []string {
